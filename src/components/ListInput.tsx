@@ -62,7 +62,7 @@ export function ListInput({ text, error, inputRef, onChange, onCheck, onClear, o
           value={text}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          rows={6}
+          rows={7}
           wrap="off"
           placeholder={'L17110MH1973PLC019786\nAAA-1234'}
           spellCheck={false}
@@ -71,7 +71,7 @@ export function ListInput({ text, error, inputRef, onChange, onCheck, onClear, o
           autoCorrect="off"
           aria-invalid={error !== null}
           aria-describedby={error ? 'input-error' : undefined}
-          className="block min-h-32 w-full resize-y px-4 py-3.5 font-mono text-base leading-7 text-ink outline-none placeholder:text-gray-500 sm:px-5"
+          className="block min-h-32 w-full resize-y px-4 py-3.5 font-mono text-base leading-6 text-ink outline-none placeholder:text-gray-500 sm:px-5"
         />
 
         <div className="flex flex-col gap-3 border-t border-line p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
@@ -85,7 +85,7 @@ export function ListInput({ text, error, inputRef, onChange, onCheck, onClear, o
               onClick={onCheck}
               className="min-h-12 w-full cursor-pointer rounded-lg bg-brand-strong px-8 font-semibold text-white transition-colors hover:bg-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto"
             >
-              Check
+              Check identifiers
             </button>
           </div>
         </div>

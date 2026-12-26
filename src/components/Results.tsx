@@ -71,7 +71,7 @@ export function Results({ result, outOfDate }: { result: CheckResult; outOfDate:
           className={`hidden border-b border-line bg-panel px-5 py-3 text-sm text-muted xl:grid ${COLUMNS}`}
         >
           <span>Line</span>
-          <span>Number</span>
+          <span>Identifier</span>
           <span>Type</span>
           <span>Listing</span>
           <span>State</span>

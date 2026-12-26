@@ -1,10 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { CheckedLine, InvalidLine, ValidLine } from '../identifiers/checkList'
-import { CinBreakdown } from './CinBreakdown'
+import { CinBreakdown, ShadedCin } from './CinBreakdown'
 
 /** Shared with the column headings, so the two always line up. */
 export const COLUMNS =
-  'xl:grid-cols-[2.5rem_14rem_minmax(0,1.35fr)_4.5rem_minmax(0,1fr)_3rem_9.5rem_5.5rem] xl:gap-x-4'
+  'xl:grid-cols-[2.5rem_14rem_minmax(0,1.35fr)_4.5rem_minmax(0,1fr)_3rem_9.5rem_9.5rem] xl:gap-x-4'
 
 const LONGEST_SHOWN = 42
 
@@ -24,7 +24,7 @@ export function ResultRow({ line }: { line: CheckedLine }) {
         {/* Stacked on small screens. On large ones, the children sit in the row's own columns. */}
         <div className="xl:contents">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 xl:contents">
-            <Identifier line={line} />
+            <Identifier line={line} shaded={open} />
             <StatusBadge line={line} />
           </div>
           {line.valid ? <Facts line={line} /> : <Problems line={line} />}
@@ -35,9 +35,10 @@ export function ResultRow({ line }: { line: CheckedLine }) {
               onClick={() => setOpen(!open)}
               aria-expanded={open}
               aria-controls={open ? breakdownId : undefined}
-              className="-mb-2 -ml-2 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand xl:col-start-8 xl:row-start-1 xl:-my-3 xl:ml-0 xl:justify-self-end"
+              className="-mb-2 -ml-2 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm whitespace-nowrap font-medium text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-brand xl:col-start-8 xl:row-start-1 xl:-my-3 xl:ml-0 xl:justify-self-end"
             >
-              Details<span className="sr-only"> for {line.value}</span>
+              {open ? 'Hide breakdown' : 'View breakdown'}
+              <span className="sr-only"> for {line.value}</span>
               <Chevron open={open} />
             </button>
           )}
@@ -48,15 +49,23 @@ export function ResultRow({ line }: { line: CheckedLine }) {
   )
 }
 
-/** The identifier, with only the characters we are certain about marked as wrong. */
-function Identifier({ line }: { line: CheckedLine }) {
+function Identifier({ line, shaded }: { line: CheckedLine; shaded: boolean }) {
+  return (
+    <span className="font-mono font-medium wrap-anywhere text-ink xl:col-start-2 xl:row-start-1">
+      {shaded ? <ShadedCin cin={line.value} /> : <MarkedText line={line} />}
+    </span>
+  )
+}
+
+/** The text of the line, with only the characters we are certain about marked as wrong. */
+function MarkedText({ line }: { line: CheckedLine }) {
   const wrong = new Set(line.valid ? [] : line.errors.flatMap((error) => error.highlight ?? []))
   // Text that is neither a CIN nor an LLPIN is shown as it was typed, not in capitals.
   const text = !line.valid && line.likelyKind === null ? line.raw.trim() : line.value
   const chars = [...text.slice(0, LONGEST_SHOWN * 2)]
 
   return (
-    <span className="font-mono font-medium wrap-anywhere text-ink xl:col-start-2 xl:row-start-1">
+    <>
       {chars.slice(0, LONGEST_SHOWN).map((char, index) =>
         wrong.has(index) ? (
           <mark key={index} className="rounded-xs bg-invalid/15 text-invalid underline decoration-2 underline-offset-4">
@@ -67,7 +76,7 @@ function Identifier({ line }: { line: CheckedLine }) {
         ),
       )}
       {chars.length > LONGEST_SHOWN && '…'}
-    </span>
+    </>
   )
 }
 

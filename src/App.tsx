@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ListInput } from './components/ListInput'
 import { format, Results } from './components/Results'
 import { EXAMPLE_LIST } from './example'
@@ -9,6 +9,11 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [checked, setChecked] = useState<{ id: number; text: string; result: CheckResult } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const summaryRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (checked) revealResults(summaryRef.current)
+  }, [checked])
 
   function check(list: string) {
     const result = checkList(list)
@@ -42,7 +47,7 @@ export function App() {
     <div className="relative flex min-h-dvh flex-col font-sans text-body antialiased">
       <div aria-hidden="true" className="page-backdrop absolute inset-x-0 top-0 -z-10 h-96" />
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pt-10">
+      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pt-10">
         <header className="mx-auto max-w-2xl text-center">
           <h1 className="text-[2rem] leading-tight font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             CIN <span className="text-brand">&amp;</span> LLPIN Checker
@@ -66,7 +71,7 @@ export function App() {
         </div>
 
         {/* Always present, so screen readers announce the summary when it appears. */}
-        <div role="status" className="mt-8 sm:mt-10">
+        <div ref={summaryRef} role="status" className="mt-8 scroll-mt-5 sm:mt-10">
           {checked && <SummaryLine summary={checked.result.summary} />}
         </div>
         {checked && (
@@ -84,11 +89,24 @@ export function App() {
   )
 }
 
+// Enough room for the summary, the filters and the first result.
+const ROOM_FOR_RESULTS = 260
+
+/** Scrolls to the results only when they are off screen or barely visible. */
+function revealResults(summary: HTMLElement | null) {
+  if (!summary) return
+  const { top } = summary.getBoundingClientRect()
+  if (top >= 0 && window.innerHeight - top >= ROOM_FOR_RESULTS) return
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  summary.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+}
+
 function SummaryLine({ summary }: { summary: Summary }) {
   return (
     <>
       <h2 className="text-xl font-semibold tracking-tight text-ink">
-        {format(summary.total)} checked: {format(summary.valid)} valid, {format(summary.invalid)} invalid
+        {format(summary.total)} checked: {format(summary.valid)} valid
+        {summary.withWarnings > 0 && ` (${format(summary.withWarnings)} with ${summary.withWarnings === 1 ? 'a warning' : 'warnings'})`}, {format(summary.invalid)} invalid
       </h2>
       {summary.valid > 0 && (
         <p className="mt-1 text-[15px]">Valid means the format is right. It doesn’t confirm that the number is registered.</p>
