@@ -17,7 +17,12 @@
   --color-brand-tint: #f6eff8;
   /* White text on the brand purple has a contrast of 4.17. This is dark enough to pass 4.5. */
   --color-brand-strong: #9c52ad;
+  --color-valid: #15803d;
+  --color-valid-tint: #ecfdf3;
+  --color-warning: #a75707;
+  --color-warning-tint: #fff6ed;
   --color-invalid: #c81414;
+  --color-invalid-tint: #fef2f2;
 }
 
 /* A faint echo of FileSure's plus-sign background. It fades out before it reaches the results. */

@@ -16,6 +16,8 @@ export type ErrorCode =
 export interface ValidationError {
   code: ErrorCode
   message: string
+  /** Which characters of the value are wrong, counting from 0. Set only when we are certain. */
+  highlight?: number[]
 }
 
 export type ValidationResult =
@@ -50,6 +52,8 @@ const CIN_SEGMENTS: Segment[] = [
   { name: 'registration number', type: 'digit', length: 6 },
 ]
 const CIN_LENGTH = 21
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
+const SEPARATOR = /[^\p{L}\p{N}]/u
 
 const LLPIN_SEGMENTS: [Segment, Segment] = [
   { name: 'first part', type: 'letter', length: 3 },
@@ -96,6 +100,7 @@ export function currentYearInIndia(now = new Date()): number {
 function checkCin(value: string, currentYear: number): Findings {
   const errors = findSeparators(value)
   const chars = lettersAndDigits(value)
+  const indexes = indexesOf(value, LETTER_OR_DIGIT)
 
   if (chars.length !== CIN_LENGTH) {
     const count = `${chars.length.toLocaleString('en-IN')} character${chars.length === 1 ? '' : 's'}`
@@ -103,7 +108,7 @@ function checkCin(value: string, currentYear: number): Findings {
     return { errors, hint: guessSegmentProblem(chars) }
   }
 
-  const characterErrors = checkCharacters(chars, CIN_SEGMENTS, 0)
+  const characterErrors = checkCharacters(chars, CIN_SEGMENTS, 0, indexes)
   // One or two wrong characters are typos, so name them. More usually means that part of the CIN has
   // shifted, and listing every character after the shift would bury the real mistake.
   const hint = characterErrors.length > 2 ? guessSegmentProblem(chars) : undefined
@@ -114,17 +119,18 @@ function checkCin(value: string, currentYear: number): Findings {
 
   const status = chars[0] ?? ''
   if (/[A-Z]/.test(status) && !/[LU]/.test(status)) {
-    errors.push(error('listing-status', `A CIN starts with L (listed) or U (unlisted), but this starts with ${status}.`))
+    errors.push(error('listing-status', `A CIN starts with L (listed) or U (unlisted), but this starts with ${status}.`, indexes.slice(0, 1)))
   }
-  errors.push(...characterErrors, ...checkYear(chars.slice(8, 12).join(''), currentYear))
+  errors.push(...characterErrors, ...checkYear(chars.slice(8, 12).join(''), currentYear, indexes.slice(8, 12)))
   return { errors }
 }
 
 function checkLlpin(value: string): Findings {
   const errors: ValidationError[] = []
+  const indexes = indexesOf(value, LETTER_OR_DIGIT)
   const separators = value.replace(/[\p{L}\p{N}]/gu, '')
   if (separators !== '' && separators !== '-') {
-    errors.push(error('separator', 'Use a single hyphen between the letters and digits, as in AAA-1234.'))
+    errors.push(error('separator', 'Use a single hyphen between the letters and digits, as in AAA-1234.', indexesOf(value, SEPARATOR)))
   }
 
   const [left = '', right = ''] =
@@ -145,7 +151,7 @@ function checkLlpin(value: string): Findings {
         ),
       )
     } else {
-      errors.push(...checkCharacters(chars, [segment], offset))
+      errors.push(...checkCharacters(chars, [segment], offset, indexes))
     }
     offset += chars.length
   }
@@ -157,12 +163,13 @@ function findSeparators(value: string): ValidationError[] {
   const gaps = [...value.matchAll(/[^\p{L}\p{N}]+/gu)]
   const [gap] = gaps
   if (!gap) return []
+  const highlight = indexesOf(value, SEPARATOR)
   if (gaps.length > 1) {
-    return [error('separator', 'Remove the spaces and symbols. A CIN has only letters and digits.')]
+    return [error('separator', 'Remove the spaces and symbols. A CIN has only letters and digits.', highlight)]
   }
   const position = lettersAndDigits(value.slice(0, gap.index)).length
   const where = position === 0 ? 'at the start' : `after character ${position}`
-  return [error('separator', `Remove the ${describeSeparator(gap[0])} ${where}.`)]
+  return [error('separator', `Remove the ${describeSeparator(gap[0])} ${where}.`, highlight)]
 }
 
 function describeSeparator(text: string): string {
@@ -171,7 +178,12 @@ function describeSeparator(text: string): string {
   return `“${text.length > 10 ? `${text.slice(0, 10)}…` : text}”`
 }
 
-function checkCharacters(chars: string[], segments: Segment[], offset: number): ValidationError[] {
+function checkCharacters(
+  chars: string[],
+  segments: Segment[],
+  offset: number,
+  indexes: number[],
+): ValidationError[] {
   const expected = segments.flatMap((segment) => Array<Segment>(segment.length).fill(segment))
   return expected.flatMap((segment, index) => {
     const char = chars[index] ?? ''
@@ -179,11 +191,12 @@ function checkCharacters(chars: string[], segments: Segment[], offset: number): 
 
     const position = offset + index + 1
     const suggestion = suggestReplacement(char, segment)
-    const hint = suggestion ? ` Did you mean ${suggestion}?` : ''
+    const hint = suggestion ? ` Did you mean the ${segment.type} ${suggestion}?` : ''
     return [
       error(
         'wrong-character',
         `Character ${position} (${segment.name}) should be a ${segment.type}, but it is ${describeCharacter(char)}.${hint}`,
+        indexes.slice(position - 1, position),
       ),
     ]
   })
@@ -233,13 +246,13 @@ function list(items: string[]): string {
   return new Intl.ListFormat('en-GB').format(items)
 }
 
-function checkYear(year: string, currentYear: number): ValidationError[] {
+function checkYear(year: string, currentYear: number, highlight: number[]): ValidationError[] {
   if (!/^\d{4}$/.test(year)) return []
   if (year === '0000') {
-    return [error('year-zero', 'The year of incorporation is 0000, which is not a real year.')]
+    return [error('year-zero', 'The year of incorporation is 0000, which is not a real year.', highlight)]
   }
   if (Number(year) > currentYear) {
-    return [error('year-future', `The year of incorporation is ${year}, which is in the future.`)]
+    return [error('year-future', `The year of incorporation is ${year}, which is in the future.`, highlight)]
   }
   return []
 }
@@ -252,8 +265,13 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
-function error(code: ErrorCode, message: string): ValidationError {
-  return { code, message }
+/** Positions in the value itself, spaces and symbols included, so the page can mark the right ones. */
+function indexesOf(value: string, pattern: RegExp): number[] {
+  return [...value].flatMap((char, index) => (pattern.test(char) ? [index] : []))
+}
+
+function error(code: ErrorCode, message: string, highlight?: number[]): ValidationError {
+  return highlight ? { code, message, highlight } : { code, message }
 }
 
 function invalid(likelyKind: IdentifierKind | null, errors: ValidationError[], hint?: string): ValidationResult {

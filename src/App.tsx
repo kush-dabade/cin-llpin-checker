@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { ListInput } from './components/ListInput'
+import { format, Results } from './components/Results'
 import { EXAMPLE_LIST } from './example'
-import { checkList, type CheckResult } from './identifiers/checkList'
+import { checkList, type CheckResult, type Summary } from './identifiers/checkList'
 
 export function App() {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [checked, setChecked] = useState<{ text: string; result: CheckResult } | null>(null)
+  const [checked, setChecked] = useState<{ id: number; text: string; result: CheckResult } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   function check(list: string) {
@@ -18,7 +19,7 @@ export function App() {
       return
     }
     setError(null)
-    setChecked({ text: list, result })
+    setChecked((previous) => ({ id: (previous?.id ?? 0) + 1, text: list, result }))
   }
 
   function edit(newText: string) {
@@ -65,9 +66,15 @@ export function App() {
         </div>
 
         {/* Always present, so screen readers announce the summary when it appears. */}
-        <div role="status" className="mt-8 text-center">
-          {checked && <SummaryLine result={checked.result} outOfDate={checked.text !== text} />}
+        <div role="status" className="mt-8 sm:mt-10">
+          {checked && <SummaryLine summary={checked.result.summary} />}
         </div>
+        {checked && (
+          <div className="mt-4">
+            {/* A new key for each check, so filters and open rows from the last list don't carry over. */}
+            <Results key={checked.id} result={checked.result} outOfDate={checked.text !== text} />
+          </div>
+        )}
       </main>
 
       <footer className="border-t border-line px-4 py-6 text-center text-sm text-muted">
@@ -77,15 +84,15 @@ export function App() {
   )
 }
 
-function SummaryLine({ result, outOfDate }: { result: CheckResult; outOfDate: boolean }) {
-  const { total, valid, invalid } = result.summary
-  const format = (count: number) => count.toLocaleString('en-IN')
+function SummaryLine({ summary }: { summary: Summary }) {
   return (
     <>
-      <p className="text-lg font-medium text-ink">
-        {format(total)} checked: {format(valid)} valid, {format(invalid)} invalid
-      </p>
-      {outOfDate && <p className="mt-1 text-[15px]">Your list has changed. Check again to update.</p>}
+      <h2 className="text-xl font-semibold tracking-tight text-ink">
+        {format(summary.total)} checked: {format(summary.valid)} valid, {format(summary.invalid)} invalid
+      </h2>
+      {summary.valid > 0 && (
+        <p className="mt-1 text-[15px]">Valid means the format is right. It doesn’t confirm that the number is registered.</p>
+      )}
     </>
   )
 }

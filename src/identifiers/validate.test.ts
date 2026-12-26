@@ -41,7 +41,7 @@ describe('invalid CINs', () => {
       'A CIN has 21 characters, but this has 20 characters.',
     ]],
     ['letter O for zero', 'L1711OMH1973PLC019786', [
-      'Character 6 (industry code) should be a digit, but it is the letter O. Did you mean 0?',
+      'Character 6 (industry code) should be a digit, but it is the letter O. Did you mean the digit 0?',
     ]],
     ['21 characters, but one segment short and another long', 'L1711MH1973PLC0197866', [
       'The letters and digits are not in the right places for a CIN.',
@@ -97,10 +97,10 @@ describe('invalid LLPINs', () => {
     ['too few digits', 'AAA-123', ['The second part of an LLPIN has 4 digits, but this has 3 digits.']],
     ['too few letters', 'AA-1234', ['The first part of an LLPIN has 3 letters, but this has 2 letters.']],
     ['digit among the letters', 'AA1-1234', [
-      'Character 3 (first part) should be a letter, but it is the digit 1. Did you mean I?',
+      'Character 3 (first part) should be a letter, but it is the digit 1. Did you mean the letter I?',
     ]],
     ['letter among the digits', 'AAA-12O4', [
-      'Character 6 (second part) should be a digit, but it is the letter O. Did you mean 0?',
+      'Character 6 (second part) should be a digit, but it is the letter O. Did you mean the digit 0?',
     ]],
     ['space for a hyphen', 'AAA 1234', ['Use a single hyphen between the letters and digits, as in AAA-1234.']],
     ['en dash for a hyphen', 'AAA–1234', ['Use a single hyphen between the letters and digits, as in AAA-1234.']],
@@ -110,6 +110,33 @@ describe('invalid LLPINs', () => {
     ]],
   ])('explains: %s', (_, value, expected) => {
     expect(messages(value)).toEqual(expected)
+  })
+})
+
+describe('highlighted characters', () => {
+  const highlighted = (value: string) => {
+    const result = validate(value, YEAR)
+    return result.valid ? [] : result.errors.flatMap((error) => error.highlight ?? [])
+  }
+
+  test.each([
+    ['a wrong character', 'L1711OMH1973PLC019786', [5]],
+    ['a wrong first letter', 'X17110MH1973PLC019786', [0]],
+    ['a future year', 'L17110MH2073PLC019786', [8, 9, 10, 11]],
+    ['an inner space', 'L17110 MH1973PLC019786', [6]],
+    ['a wrong character after an inner space', 'L17110 M11973PLC019786', [6, 8]],
+    ['a wrong LLPIN character after the hyphen', 'AAA-12O4', [6]],
+    ['a space for an LLPIN hyphen', 'AAA 1234', [3]],
+  ])('marks %s', (_, value, expected) => {
+    expect(highlighted(value)).toEqual(expected)
+  })
+
+  test.each([
+    ['a missing digit', 'L17110MH1973PLC01978'],
+    ['a shifted CIN', 'L1711MH1973PLC0197866'],
+    ['a short LLPIN', 'AAA-123'],
+  ])('marks nothing when the position is a guess: %s', (_, value) => {
+    expect(highlighted(value)).toEqual([])
   })
 })
 

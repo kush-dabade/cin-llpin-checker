@@ -30,7 +30,7 @@ export function ListInput({ text, error, inputRef, onChange, onCheck, onClear, o
       >
         <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line bg-panel px-4 py-1 sm:px-5">
           <label htmlFor="identifiers" className="text-[15px] font-medium text-ink">
-            CINs and LLPINs, one per line
+            One CIN or LLPIN per line
           </label>
           {text === '' ? (
             <button
