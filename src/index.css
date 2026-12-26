@@ -1,1 +1,29 @@
-@import "tailwindcss";
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  /* Sampled from filesure.in, except brand-strong. */
+  --color-ink: #192839;
+  --color-body: #545454;
+  --color-muted: #6b6e78;
+  --color-line: #e5e7eb;
+  --color-panel: #f9fafb;
+  --color-brand: #a860b9;
+  --color-brand-text: #864d94;
+  --color-brand-tint: #f6eff8;
+  /* White text on the brand purple has a contrast of 4.17. This is dark enough to pass 4.5. */
+  --color-brand-strong: #9c52ad;
+  --color-invalid: #c81414;
+}
+
+/* A faint echo of FileSure's plus-sign background. It fades out before it reaches the results. */
+.page-backdrop {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='54'%3E%3Cpath d='M27 21v12M21 27h12' stroke='%23a860b9' stroke-opacity='.16'/%3E%3C/svg%3E"),
+    linear-gradient(100deg, #f8f2fa, #fff 45%, #fdf7f3 80%, #f8f2fa);
+  mask-image: linear-gradient(#000, transparent);
+}
