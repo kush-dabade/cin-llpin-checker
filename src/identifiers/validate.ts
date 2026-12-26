@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'separator'
   | 'length'
   | 'segment-length'
+  | 'wrong-position'
   | 'wrong-character'
   | 'listing-status'
   | 'year-zero'
@@ -19,7 +20,20 @@ export interface ValidationError {
 
 export type ValidationResult =
   | { valid: true; kind: IdentifierKind }
-  | { valid: false; kind: IdentifierKind | null; errors: ValidationError[] }
+  | {
+      valid: false
+      /** Our best guess at what the user meant, or null if we can't tell. */
+      likelyKind: IdentifierKind | null
+      /** Facts about what is wrong. */
+      errors: ValidationError[]
+      /** A possible cause. It may be wrong, so the UI must not present it as an error. */
+      hint?: string
+    }
+
+interface Findings {
+  errors: ValidationError[]
+  hint?: string | undefined
+}
 
 interface Segment {
   name: string
@@ -36,7 +50,6 @@ const CIN_SEGMENTS: Segment[] = [
   { name: 'registration number', type: 'digit', length: 6 },
 ]
 const CIN_LENGTH = 21
-const YEAR_SEGMENT = 3
 
 const LLPIN_SEGMENTS: [Segment, Segment] = [
   { name: 'first part', type: 'letter', length: 3 },
@@ -71,8 +84,8 @@ export function validate(value: string, currentYear = currentYearInIndia()): Val
     ])
   }
 
-  const errors = kind === 'CIN' ? checkCin(value, currentYear) : checkLlpin(value)
-  return errors.length === 0 ? { valid: true, kind } : invalid(kind, errors)
+  const { errors, hint } = kind === 'CIN' ? checkCin(value, currentYear) : checkLlpin(value)
+  return errors.length === 0 ? { valid: true, kind } : invalid(kind, errors, hint)
 }
 
 /** India's year, so the answer doesn't depend on where the visitor's device is. */
@@ -80,26 +93,23 @@ export function currentYearInIndia(now = new Date()): number {
   return Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(now))
 }
 
-function checkCin(value: string, currentYear: number): ValidationError[] {
+function checkCin(value: string, currentYear: number): Findings {
   const errors = findSeparators(value)
   const chars = lettersAndDigits(value)
-  const runs = splitIntoRuns(chars)
-  const segmentErrors = runs ? checkSegmentLengths(runs) : []
 
   if (chars.length !== CIN_LENGTH) {
     const count = `${chars.length.toLocaleString('en-IN')} character${chars.length === 1 ? '' : 's'}`
     errors.push(error('length', `A CIN has 21 characters, but this has ${count}.`))
-    errors.push(...segmentErrors)
-    if (runs) errors.push(...checkYear(runs[YEAR_SEGMENT] ?? '', currentYear))
-    return errors
+    return { errors, hint: guessSegmentProblem(chars) }
   }
 
-  // With 21 characters, a mistake is either a wrong character or segments of the wrong length.
-  // Report whichever explanation needs fewer corrections.
   const characterErrors = checkCharacters(chars, CIN_SEGMENTS, 0)
-  if (runs && segmentErrors.length > 0 && segmentErrors.length < characterErrors.length) {
-    errors.push(...segmentErrors, ...checkYear(runs[YEAR_SEGMENT] ?? '', currentYear))
-    return errors
+  // One or two wrong characters are typos, so name them. More usually means that part of the CIN has
+  // shifted, and listing every character after the shift would bury the real mistake.
+  const hint = characterErrors.length > 2 ? guessSegmentProblem(chars) : undefined
+  if (hint) {
+    errors.push(error('wrong-position', 'The letters and digits are not in the right places for a CIN.'))
+    return { errors, hint }
   }
 
   const status = chars[0] ?? ''
@@ -107,10 +117,10 @@ function checkCin(value: string, currentYear: number): ValidationError[] {
     errors.push(error('listing-status', `A CIN starts with L (listed) or U (unlisted), but this starts with ${status}.`))
   }
   errors.push(...characterErrors, ...checkYear(chars.slice(8, 12).join(''), currentYear))
-  return errors
+  return { errors }
 }
 
-function checkLlpin(value: string): ValidationError[] {
+function checkLlpin(value: string): Findings {
   const errors: ValidationError[] = []
   const separators = value.replace(/[\p{L}\p{N}]/gu, '')
   if (separators !== '' && separators !== '-') {
@@ -118,7 +128,7 @@ function checkLlpin(value: string): ValidationError[] {
   }
 
   const [left = '', right = ''] =
-    separators === '-' ? value.split('-') : (splitIntoRuns(lettersAndDigits(value)) ?? [])
+    separators === '-' ? value.split('-') : splitIntoRuns(lettersAndDigits(value))
 
   let offset = 0
   for (const [segment, text] of [
@@ -139,7 +149,7 @@ function checkLlpin(value: string): ValidationError[] {
     }
     offset += chars.length
   }
-  return errors
+  return { errors }
 }
 
 /** Reports spaces, punctuation and hidden characters, counting only the letters and digits before them. */
@@ -192,28 +202,35 @@ function suggestReplacement(char: string, segment: Segment): string | undefined 
   return { '0': 'O', '1': 'I' }[char]
 }
 
-/**
- * Splits L17110MH… into L, 17110, MH and so on. Letters and digits alternate in both identifiers, so
- * this shows which segment is too short or long even when the total length is wrong.
- * Returns null when the text doesn't follow that pattern.
- */
-function splitIntoRuns(chars: string[]): string[] | null {
-  if (chars.some((char) => !/[A-Z0-9]/.test(char))) return null
-  const runs: string[] = chars.join('').match(/[A-Z]+|\d+/g) ?? []
-  if (/^\d/.test(runs[0] ?? '')) runs.unshift('')
-  return runs.length <= CIN_SEGMENTS.length ? runs : null
+/** Splits L17110MH into L, 17110 and MH. A leading digit means the first letter is missing. */
+function splitIntoRuns(chars: string[]): string[] {
+  const runs: string[] = chars.join('').match(/[A-Z]+|[^A-Z]+/g) ?? []
+  return /^\d/.test(runs[0] ?? '') ? ['', ...runs] : runs
 }
 
-function checkSegmentLengths(runs: string[]): ValidationError[] {
-  return CIN_SEGMENTS.flatMap((segment, index) => {
+/**
+ * Letters and digits alternate in a CIN, so comparing each run with its segment suggests which part is
+ * too short or too long. Several different mistakes can look the same, so this is only ever a hint.
+ */
+function guessSegmentProblem(chars: string[]): string | undefined {
+  const runs = splitIntoRuns(chars)
+  if (runs.length > CIN_SEGMENTS.length || chars.some((char) => !/[A-Z0-9]/.test(char))) return undefined
+
+  const wrongLength: string[] = []
+  const missing: string[] = []
+  CIN_SEGMENTS.forEach((segment, index) => {
     const length = runs[index]?.length ?? 0
-    if (length === segment.length) return []
-    const message =
-      length === 0
-        ? `The ${segment.name} is missing (${plural(segment.length, segment.type)}).`
-        : `The ${segment.name} should have ${plural(segment.length, segment.type)}, but this has ${length.toLocaleString('en-IN')}.`
-    return [error('segment-length', message)]
+    if (length === 0) missing.push(segment.name)
+    else if (length !== segment.length) {
+      wrongLength.push(`the ${segment.name} has ${plural(length, segment.type)} instead of ${segment.length}`)
+    }
   })
+  if (missing.length > 0) wrongLength.push(`the ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} missing`)
+  return wrongLength.length > 0 ? `It looks like ${list(wrongLength)}.` : undefined
+}
+
+function list(items: string[]): string {
+  return new Intl.ListFormat('en-GB').format(items)
 }
 
 function checkYear(year: string, currentYear: number): ValidationError[] {
@@ -239,6 +256,6 @@ function error(code: ErrorCode, message: string): ValidationError {
   return { code, message }
 }
 
-function invalid(kind: IdentifierKind | null, errors: ValidationError[]): ValidationResult {
-  return { valid: false, kind, errors }
+function invalid(likelyKind: IdentifierKind | null, errors: ValidationError[], hint?: string): ValidationResult {
+  return { valid: false, likelyKind, errors, ...(hint && { hint }) }
 }

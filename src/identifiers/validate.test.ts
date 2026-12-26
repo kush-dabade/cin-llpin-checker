@@ -33,22 +33,18 @@ describe('invalid CINs', () => {
   test.each([
     ['too short', 'L17110MH1973PLC01978', [
       'A CIN has 21 characters, but this has 20 characters.',
-      'The registration number should have 6 digits, but this has 5.',
     ]],
     ['too long', 'L17110MH1973PLC0197866', [
       'A CIN has 21 characters, but this has 22 characters.',
-      'The registration number should have 6 digits, but this has 7.',
     ]],
     ['missing first letter', '17110MH1973PLC019786', [
       'A CIN has 21 characters, but this has 20 characters.',
-      'The listing status is missing (1 letter).',
     ]],
     ['letter O for zero', 'L1711OMH1973PLC019786', [
       'Character 6 (industry code) should be a digit, but it is the letter O. Did you mean 0?',
     ]],
     ['21 characters, but one segment short and another long', 'L1711MH1973PLC0197866', [
-      'The industry code should have 5 digits, but this has 4.',
-      'The registration number should have 6 digits, but this has 7.',
+      'The letters and digits are not in the right places for a CIN.',
     ]],
     ['wrong first letter', 'X17110MH1973PLC019786', [
       'A CIN starts with L (listed) or U (unlisted), but this starts with X.',
@@ -69,6 +65,30 @@ describe('invalid CINs', () => {
     ]],
   ])('explains: %s', (_, value, expected) => {
     expect(messages(value)).toEqual(expected)
+  })
+})
+
+describe('hints about the likely cause', () => {
+  const hint = (value: string) => {
+    const result = validate(value, YEAR)
+    return result.valid ? undefined : result.hint
+  }
+
+  test.each([
+    ['one digit short', 'L17110MH1973PLC01978', 'It looks like the registration number has 5 digits instead of 6.'],
+    ['missing first letter', '17110MH1973PLC019786', 'It looks like the listing status is missing.'],
+    ['cut short', 'U72900MH', 'It looks like the year of incorporation, company type and registration number are missing.'],
+    ['two segments wrong', 'L1711MH1973PLC0197866',
+      'It looks like the industry code has 4 digits instead of 5 and the registration number has 7 digits instead of 6.'],
+  ])('guesses, and words it as a guess: %s', (_, value, expected) => {
+    expect(hint(value)).toBe(expected)
+  })
+
+  test.each([
+    ['a clear typo', 'L1711OMH1973PLC019786'],
+    ['text with no CIN pattern', 'L1A2B3C4D5E6F7G8'],
+  ])('stays silent for %s', (_, value) => {
+    expect(hint(value)).toBeUndefined()
   })
 })
 
@@ -104,7 +124,7 @@ describe('lines that are not a single identifier', () => {
   })
 
   test('says when the text is neither', () => {
-    expect(validate('HELLO', YEAR)).toMatchObject({ valid: false, kind: null, errors: [{ code: 'unrecognised' }] })
+    expect(validate('HELLO', YEAR)).toMatchObject({ valid: false, likelyKind: null, errors: [{ code: 'unrecognised' }] })
   })
 })
 
